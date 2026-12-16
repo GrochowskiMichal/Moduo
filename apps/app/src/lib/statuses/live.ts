@@ -5,10 +5,11 @@
 // DP-0: the feed asks only for the workspace's members' rows (the filter), so
 // a status change elsewhere doesn't wake every open tab.
 
+import { subscribeTick } from "../notices/tick";
 import { supabaseClient } from "../runtime.web.client";
-import { registerPoll } from "../sync/conductor/leader";
 import { readPeopleNow, readWorkspaceMemberIds } from "./api";
-import { PEOPLE_NOW_REFRESH_MS, setDefaultPeopleNowDeps, type StatusChangeSource } from "./store";
+import { peopleNowFromRows } from "./model";
+import { setDefaultPeopleNowDeps, type StatusChangeSource } from "./store";
 
 let seq = 0;
 
@@ -65,11 +66,8 @@ setDefaultPeopleNowDeps(() => ({
     // A member may read their workspace's members (RLS).
     memberIds: readWorkspaceMemberIds,
   }),
-  // One tab per person reads on the clock (only while shown, and once on a
-  // return) and shares the people with the others (DP-2).
-  poll: (workspaceId, read, onResult) =>
-    registerPoll(
-      { key: `people-now:${workspaceId}`, everyMs: PEOPLE_NOW_REFRESH_MS, read },
-      onResult,
-    ),
+  // The leader's minute tick carries chat_now's list (DP-5) and shares it
+  // with the other tabs; a live change still reads chat_now itself.
+  poll: (workspaceId, _read, onResult) =>
+    subscribeTick(workspaceId, "now", (rows) => onResult(peopleNowFromRows(rows))),
 }));

@@ -5,17 +5,17 @@
 
 import { useContext, useEffect, useRef, useState } from "react";
 
+import { subscribeTick, TICK_MS } from "../../lib/notices/tick";
 import type { AnwRuntime } from "../../lib/runtime.types.anw";
-import { registerPoll } from "../../lib/sync/conductor/leader";
 import { WorkspaceContext } from "../workspaces/workspace-context";
 
-/** How often the switch is re-read on its own, so a flip shows within a minute (AC2), read time included. */
-export const ANW_REFRESH_MS = 45_000;
+/** How often the switch is re-read on its own (the leader's client_tick, DP-5), so a flip shows about a minute later at most, plus the read (AC2). */
+export const ANW_REFRESH_MS = TICK_MS;
 
 /**
  * Whether ANW is on for this workspace. Re-reads when `refreshKey` changes and
- * every ANW_REFRESH_MS while the window is visible (and at once when it comes
- * back), from the leading tab (DP-2). Off while the first read is out, when that read fails, when signed
+ * on the leader's minute tick while the window is visible (and at once when it
+ * comes back), from the leading tab (DP-2). Off while the first read is out, when that read fails, when signed
  * out and for another workspace's answer; a later failed read keeps the last
  * answer, so a network blip doesn't hide ANW for a minute.
  */
@@ -37,25 +37,14 @@ export function useAnwSwitch(
   const failed = (workspaceId: string) =>
     setAnswer((prev) => (prev?.workspaceId === workspaceId ? prev : { workspaceId, on: false }));
 
-  // One tab per person reads on the clock (while shown, and at once on a
-  // return) and shares the answer (DP-2).
+  // The leader's client_tick carries the switch (while shown, and at once on
+  // a return) and shares it (DP-5); a failed tick keeps the last answer.
   useEffect(() => {
     if (!anw || !workspaceId) return;
     let active = true;
-    const stop = registerPoll(
-      {
-        key: `anw:${workspaceId}`,
-        everyMs: ANW_REFRESH_MS,
-        read: () =>
-          anw.isEnabled(workspaceId).catch((e: unknown) => {
-            if (active) failed(workspaceId);
-            throw e;
-          }),
-      },
-      (on: boolean) => {
-        if (active) settle(workspaceId, on);
-      },
-    );
+    const stop = subscribeTick(workspaceId, "anw", (on) => {
+      if (active) settle(workspaceId, on);
+    });
     return () => {
       active = false;
       stop();

@@ -1,18 +1,21 @@
 // ANW-1 (specs/anw-v1.md decision 3): the app hides every ANW surface while
 // the workspace's switch is off, and shows them once a read says it's on:
-// after a workspace refresh, or within a minute on its own (AC2).
+// after a workspace refresh, or within a minute on its own (AC2). DP-5: the
+// minute's read is the leader's client_tick, which carries the switch.
 
 import { afterEach, beforeEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type PropsWithChildren } from "react";
 
+import { setTickDepsForTests } from "../../lib/notices/tick";
 import { attachConductorUser } from "../../lib/sync/conductor/leader";
 import { WorkspaceContext } from "../workspaces/workspace-context";
 import { ANW_REFRESH_MS, useAnw, useAnwSwitch } from "./use-anw";
 
 type Reader = { anw: { isEnabled: (workspaceId: string) => Promise<boolean> } };
 
-/** A runtime whose switch answers what `on` says for each workspace. */
+/** A runtime whose switch answers what `on` says for each workspace, through
+ *  a refresh's own read and through the minute's client_tick alike. */
 function fakeRuntime(on: Record<string, boolean | "pending" | "fail">) {
   const reads: string[] = [];
   const runtime: Reader = {
@@ -26,6 +29,17 @@ function fakeRuntime(on: Record<string, boolean | "pending" | "fail">) {
       },
     },
   };
+  setTickDepsForTests({
+    rpc: async (fn, args) => {
+      const workspaceId = String(args.p_workspace_id);
+      if (fn !== "client_tick") return { data: null, error: { message: `unexpected ${fn}` } };
+      reads.push(workspaceId);
+      const answer = on[workspaceId];
+      if (answer === "pending") return new Promise(() => {});
+      if (answer === "fail") return { data: null, error: { message: "network" } };
+      return { data: { seen: { latest: false }, anw: answer === true }, error: null };
+    },
+  });
   return { runtime, reads, on };
 }
 
@@ -37,6 +51,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   attachConductorUser(null);
+  setTickDepsForTests(null);
   rs.useRealTimers();
 });
 

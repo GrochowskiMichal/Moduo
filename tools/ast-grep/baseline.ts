@@ -37,12 +37,6 @@ export const BASELINE: readonly BaselineEntry[] = [
   {
     rule: "supabase-error-swallowed",
     file: "apps/app/src/lib/notices/clients.ts",
-    snippet: 'if (error || !data || typeof data !== "object") return null;',
-    why: 'Deliberate: Deliberate (doc comment): null means "don\'t ring", so a failed stamp leaves the notice to browser push.',
-  },
-  {
-    rule: "supabase-error-swallowed",
-    file: "apps/app/src/lib/notices/clients.ts",
     snippet: 'await supabaseClient.rpc("notice_op_ack", { p_ids: ids.slice(0, 1000) });',
     why: "Deliberate: Best-effort ack; the worst case is browser push ringing once more.",
   },

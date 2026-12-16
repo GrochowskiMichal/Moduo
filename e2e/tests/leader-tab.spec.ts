@@ -21,6 +21,11 @@ import {
  * anw_workspace_enabled, the held-notices count, focus_runs, feature flags and
  * the heartbeat. The slowest of them comes every 60 s, so a window of 65 s
  * sees each one at least once.
+ *
+ * DP-5 (AC9): the leader's one client_tick a minute carries the heartbeat,
+ * chat_now, focus_claims, anw_workspace_enabled and the held count; a hidden
+ * leader's tick asks for the stamp alone (`p_shown: false`), which is what
+ * "the heartbeat" means here now.
  */
 
 let dev: Session;
@@ -34,13 +39,17 @@ test.beforeAll(async () => {
   ws = await devWorkspace(dev);
 });
 
-const HEARTBEAT = /\/rest\/v1\/rpc\/user_op_client_seen\b/;
-const POLLS = [
-  /\/rest\/v1\/rpc\/(chat_now|focus_claims|anw_workspace_enabled)\b/,
+const HEARTBEAT = /\/rest\/v1\/rpc\/(user_op_client_seen\b|client_tick#stamp)/;
+const TICK = /\/rest\/v1\/rpc\/client_tick$/;
+const REPLACED = [
+  /\/rest\/v1\/rpc\/(chat_now|focus_claims|anw_workspace_enabled|user_op_client_seen)\b/,
   /\/rest\/v1\/notice_deliveries\?.*held_for_focus/,
+];
+const POLLS = [
+  ...REPLACED,
+  /\/rest\/v1\/rpc\/client_tick\b/,
   /\/rest\/v1\/focus_runs\?/,
   /\/functions\/v1\/feature-flags\b/,
-  HEARTBEAT,
 ];
 const WINDOW_MS = 65_000;
 
@@ -53,7 +62,10 @@ function watchPolls(page: Page): Watch {
   page.on("request", (req) => {
     const u = req.url();
     if (!u.startsWith(url)) return;
-    if (POLLS.some((re) => re.test(u))) seen.push({ at: Date.now(), url: u });
+    if (!POLLS.some((re) => re.test(u))) return;
+    // A stamp-only tick (a hidden leader's, or a return's) is the heartbeat.
+    const stamp = /\/rpc\/client_tick\b/.test(u) && req.postDataJSON()?.p_shown === false;
+    seen.push({ at: Date.now(), url: stamp ? `${u}#stamp` : u });
   });
   return {
     get polls() {
@@ -133,4 +145,19 @@ test("AC5 — hidden tabs send nothing but the heartbeat until one is shown", as
     })
     .toBeGreaterThan(0);
   expect(one.watch.since(shownAt).filter((u) => !HEARTBEAT.test(u))).toEqual([]);
+});
+
+test("AC9 — one client_tick a minute replaces the heartbeat, chat_now, focus_claims, ANW and the held count", async ({
+  context,
+}) => {
+  const one = await openTab(context);
+  await one.page.waitForTimeout(10_000);
+
+  const from = Date.now();
+  await one.page.waitForTimeout(WINDOW_MS);
+  const sent = one.watch.since(from);
+  const ticks = sent.filter((u) => TICK.test(u));
+  expect(ticks.length).toBeGreaterThanOrEqual(1);
+  expect(ticks.length).toBeLessThanOrEqual(2);
+  expect(sent.filter((u) => REPLACED.some((re) => re.test(u)))).toEqual([]);
 });

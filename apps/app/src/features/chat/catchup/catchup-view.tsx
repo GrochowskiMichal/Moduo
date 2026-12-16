@@ -8,7 +8,15 @@
 // message (the item names it). ↑↓ move, Esc leaves.
 
 import { Inbox, Loader2, MessageCircle, MoreHorizontal } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 
 import { type BottomBarMode, useBottomBarModeOwner } from "@/components/app/bottom-bar-mode";
@@ -26,6 +34,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { AgentAvatar } from "@/features/anw/agent-avatar";
 import { useCrew, useDiNames } from "@/features/anw/di-names";
 import { dispatchLayoutPanelsSet, readFeaturePanelState } from "@/features/layout/panel-events";
+import { WorkspaceContext } from "@/features/workspaces/workspace-context";
 import { NOTICES_OFF_LINE, useBrowserNoticesOff } from "@/lib/notices/chat-ask";
 import { heldLine, useHeldForFocus } from "@/lib/notices/held";
 import { formatPastDay, formatTime } from "@/lib/time-format";
@@ -157,7 +166,7 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
   const [later, setLater] = useState<CatchupRow | null>(null);
   const noticesOff = useBrowserNoticesOff();
   // CV-18: what a running Focus holds ("3 held until Focus ends").
-  const held = heldLine(useHeldForFocus());
+  const held = heldLine(useHeldForFocus(useContext(WorkspaceContext)?.selectedWorkspaceId ?? null));
   const region = useTimeRegion();
   // ANW-15: a D.I. mention reads as its name.
   const diName = useDiNames();

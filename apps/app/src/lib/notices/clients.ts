@@ -1,6 +1,6 @@
 // Which of your apps and tabs rings (CV-6b, round-3 §2.14 e): each app or tab
-// keeps an install id, tells the server it's open every minute
-// (`user_op_client_seen`, `active` while it's focused and not idle) and asks it
+// keeps an install id, tells the server it's open every minute (the leader's
+// client_tick, `active` while it's focused and not idle: ./tick.ts) and asks it
 // again when a chat notice arrives, so only the most recently active one rings.
 // Whoever shows a notice, in place or as an OS notification, acknowledges it
 // (`notice_op_ack`); a browser's push then never rings for it.
@@ -10,6 +10,7 @@
 
 import type { ClientSurface } from "@contracts/vocabularies";
 
+import { untypedDb } from "../runtime.db";
 import { supabaseClient } from "../runtime.web.client";
 import { CLIENT_IDLE_MS } from "./ring";
 
@@ -17,8 +18,6 @@ export type { ClientSurface };
 export { CLIENT_IDLE_MS };
 
 const CLIENT_KEY = "moduo:client-id";
-/** The heartbeat (the server counts a client open for three minutes after it). */
-export const CLIENT_SEEN_MS = 60_000;
 
 let memoryId: string | null = null;
 
@@ -39,7 +38,7 @@ export function clientId(): string {
 }
 
 /** Another person's app minted the same id (`22023 Unknown client.`): start over. */
-function remint(): string {
+export function remint(): string {
   const id = mint();
   try {
     window.localStorage.setItem(CLIENT_KEY, id);
@@ -49,30 +48,9 @@ function remint(): string {
   return id;
 }
 
-/**
- * Tell the server this client is open (and whether it has your attention);
- * answers whether it is now your most recently active one. Never throws: a
- * failed stamp (offline, an old database) answers `null`: the caller doesn't
- * ring and leaves the notice to the browser's push, so two never ring.
- */
-export async function stampClient(
-  surface: ClientSurface,
-  active: boolean,
-): Promise<boolean | null> {
-  const call = (id: string) =>
-    supabaseClient.rpc("user_op_client_seen", {
-      p_client_id: id,
-      p_surface: surface,
-      p_active: active,
-    });
-  try {
-    let { data, error } = await call(clientId());
-    if (error && /unknown client/i.test(error.message)) ({ data, error } = await call(remint()));
-    if (error || !data || typeof data !== "object") return null;
-    return (data as { latest?: unknown }).latest === true;
-  } catch {
-    return null;
-  }
+/** An RPC the generated types don't know yet (the tick's `client_tick`, ./tick.ts). */
+export function clientRpc(fn: string, args: Record<string, unknown>) {
+  return untypedDb(supabaseClient).rpc(fn, args);
 }
 
 /** Acknowledge notices this client showed (in place or as a notification). */

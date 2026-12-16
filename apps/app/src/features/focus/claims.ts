@@ -10,11 +10,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-import { registerPoll } from "../../lib/sync/conductor/leader";
+import { subscribeTick } from "../../lib/notices/tick";
 import type { FocusClaim } from "./run-model";
-
-/** Refresh claims this often while the window is visible. */
-const CLAIMS_POLL_MS = 60_000;
 const EMPTY = new Map<string, string[]>();
 const NOBODY: readonly string[] = [];
 
@@ -38,6 +35,16 @@ export function onThisLabel(names: string[]): string {
   if (names.length === 0) return "";
   if (names.length === 1) return `${names[0]} is on this`;
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} are on this`;
+}
+
+/** focus_claims' rows → claims (a malformed row is left out). */
+function claimsFromRows(rows: unknown[]): FocusClaim[] {
+  return rows.flatMap((r) => {
+    const { user_id, task_id } = (r ?? {}) as { user_id?: unknown; task_id?: unknown };
+    return typeof user_id === "string" && typeof task_id === "string"
+      ? [{ userId: user_id, taskId: task_id }]
+      : [];
+  });
 }
 
 // ── the store ────────────────────────────────────────────────────────────────
@@ -121,15 +128,10 @@ export function useRunClaimsPoll(
     }
     // A switch shows nothing from the last workspace while the new one loads.
     if (current.workspaceId !== workspaceId) setRunClaims(workspaceId, EMPTY);
-    // One tab per person reads (while shown, and on a return) and shares the
-    // claims (DP-2); a failed read keeps the last answer.
-    return registerPoll(
-      {
-        key: `focus-claims:${workspaceId}`,
-        everyMs: CLAIMS_POLL_MS,
-        read: () => load(workspaceId),
-      },
-      (claims) => setRunClaims(workspaceId, runClaimsByTask(claims, selfId)),
+    // The leader's minute tick carries focus_claims (DP-5) and shares it with
+    // the other tabs; a failed tick keeps the last answer.
+    return subscribeTick(workspaceId, "claims", (rows) =>
+      setRunClaims(workspaceId, runClaimsByTask(claimsFromRows(rows), selfId)),
     );
   }, [load, workspaceId, selfId]);
 }

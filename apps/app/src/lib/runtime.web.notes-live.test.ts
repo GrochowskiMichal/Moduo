@@ -1,9 +1,10 @@
-import { describe, expect, it } from "@rstest/core";
+import { afterEach, describe, expect, it, rs } from "@rstest/core";
 
-import { joinNoteLive } from "./runtime.web.notes-live";
+import { HEARTBEAT_MS, joinNoteLive } from "./runtime.web.notes-live";
 
 const NOTE = "0b5c3a8e-6f1d-4c2a-9e7b-1a2b3c4d5e6f";
 const OTHER = "1b5c3a8e-6f1d-4c2a-9e7b-1a2b3c4d5e6f";
+const THIRD = "2b5c3a8e-6f1d-4c2a-9e7b-1a2b3c4d5e6f";
 
 type Handler = (arg: any) => void;
 
@@ -32,7 +33,8 @@ class FakeChannel {
   }
 }
 
-/** `here` answers per call: an id list, or null (refused). */
+/** `here` answers per call, for every note in it: an id list, or null (refused).
+ *  DP-5: one `notes_live_here_many` call per beat answers `{ <note>: … }`. */
 function fakeClient(here: Array<string[] | null> | string[] | null = ["me"]) {
   const queue =
     Array.isArray(here) && here.every((h) => h === null || Array.isArray(h))
@@ -44,9 +46,11 @@ function fakeClient(here: Array<string[] | null> | string[] | null = ["me"]) {
   const client = {
     rpc: async (fn: string, args: any) => {
       rpcCalls.push({ fn, args });
-      if (args.p_leaving) return { data: [], error: null };
-      const data = queue ? (queue.length > 1 ? queue.shift() : queue[0]) : here;
-      return { data, error: null };
+      const ids: string[] = args.p_note_ids ?? [];
+      if (args.p_leaving)
+        return { data: Object.fromEntries(ids.map((id) => [id, []])), error: null };
+      const answer = queue ? (queue.length > 1 ? queue.shift() : queue[0]) : here;
+      return { data: Object.fromEntries(ids.map((id) => [id, answer])), error: null };
     },
     channel: (topic: string, opts: unknown) => {
       const channel = new FakeChannel();
@@ -98,8 +102,8 @@ describe("joinNoteLive", () => {
     );
     await flush();
     expect(rpcCalls[0]).toEqual({
-      fn: "notes_live_here",
-      args: { p_note_id: NOTE, p_session_id: "s1", p_leaving: false },
+      fn: "notes_live_here_many",
+      args: { p_note_ids: [NOTE], p_session_id: "s1", p_leaving: false },
     });
     expect(got.viewers).toEqual([["me", "ada"]]);
     live.close();
@@ -178,8 +182,8 @@ describe("joinNoteLive", () => {
     ch.emit("viewers", { noteId: NOTE, viewers: ["ada"] });
     await flush();
     expect(rpcCalls.at(-1)).toEqual({
-      fn: "notes_live_here",
-      args: { p_note_id: NOTE, p_session_id: "s1", p_leaving: true },
+      fn: "notes_live_here_many",
+      args: { p_note_ids: [NOTE], p_session_id: "s1", p_leaving: true },
     });
     expect(got.pulls).toBe(pullsAtClose);
     expect(got.viewers).toEqual([["me"]]);
@@ -209,7 +213,7 @@ describe("joinNoteLive", () => {
           answer = r;
         }).then(() => {
           order.push("here answered");
-          return { data: ["me"], error: null };
+          return { data: { [NOTE]: ["me"] }, error: null };
         });
       },
       channel: () => new FakeChannel(),
@@ -222,5 +226,235 @@ describe("joinNoteLive", () => {
     answer(null);
     await new Promise((r) => setTimeout(r, 5));
     expect(order).toEqual(["here", "here answered", "bye"]);
+  });
+});
+
+afterEach(() => {
+  rs.useRealTimers();
+});
+
+describe("one beat for all notes (DP-5, AC10)", () => {
+  const beats = (calls: Array<{ fn: string; args: any }>) => calls.filter((c) => !c.args.p_leaving);
+
+  it("three open notes → one RPC per 20 s", async () => {
+    rs.useFakeTimers();
+    const { client, rpcCalls } = fakeClient([["me", "ada"]]);
+    const seen: Record<string, string[][]> = { [NOTE]: [], [OTHER]: [], [THIRD]: [] };
+    const join = (noteId: string) =>
+      joinNoteLive(
+        client,
+        { noteId, selfUserId: "me", onPull: () => {}, onViewers: (v) => seen[noteId]!.push(v) },
+        { sessionId: "tab" },
+      );
+    const open = [join(NOTE), join(OTHER), join(THIRD)];
+    await rs.advanceTimersByTimeAsync(0);
+    expect(beats(rpcCalls)).toHaveLength(1);
+    expect(rpcCalls[0]).toEqual({
+      fn: "notes_live_here_many",
+      args: { p_note_ids: [NOTE, OTHER, THIRD], p_session_id: "tab", p_leaving: false },
+    });
+    expect(seen[NOTE]).toEqual([["me", "ada"]]);
+    expect(seen[THIRD]).toEqual([["me", "ada"]]);
+
+    await rs.advanceTimersByTimeAsync(HEARTBEAT_MS - 1);
+    expect(beats(rpcCalls)).toHaveLength(1);
+    await rs.advanceTimersByTimeAsync(1);
+    expect(beats(rpcCalls)).toHaveLength(2);
+    await rs.advanceTimersByTimeAsync(HEARTBEAT_MS * 2);
+    expect(beats(rpcCalls)).toHaveLength(4);
+    expect(beats(rpcCalls).every((c) => c.args.p_note_ids.length === 3)).toBe(true);
+    expect(HEARTBEAT_MS).toBe(20_000);
+    for (const live of open) live.close();
+  });
+
+  it("a closed note leaves the beat; its goodbye names it alone", async () => {
+    rs.useFakeTimers();
+    const { client, rpcCalls } = fakeClient();
+    const a = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...handlers().join },
+      { sessionId: "tab" },
+    );
+    const b = joinNoteLive(
+      client,
+      { noteId: OTHER, selfUserId: "me", ...handlers().join },
+      { sessionId: "tab" },
+    );
+    await rs.advanceTimersByTimeAsync(0);
+    a.close();
+    await rs.advanceTimersByTimeAsync(0);
+    expect(rpcCalls.at(-1)).toEqual({
+      fn: "notes_live_here_many",
+      args: { p_note_ids: [NOTE], p_session_id: "tab", p_leaving: true },
+    });
+    await rs.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    expect(beats(rpcCalls).at(-1)?.args.p_note_ids).toEqual([OTHER]);
+    b.close();
+    await rs.advanceTimersByTimeAsync(HEARTBEAT_MS * 2);
+    expect(beats(rpcCalls)).toHaveLength(2);
+  });
+
+  it("a note refused in the batch answers no viewers; the others answer theirs", async () => {
+    rs.useFakeTimers();
+    const rpcCalls: Array<{ fn: string; args: any }> = [];
+    const client = {
+      rpc: async (fn: string, args: any) => {
+        rpcCalls.push({ fn, args });
+        return { data: { [NOTE]: ["me"], [OTHER]: null }, error: null };
+      },
+      channel: () => new FakeChannel(),
+      removeChannel: async () => "ok",
+    } as any;
+    const one = handlers();
+    const two = handlers();
+    const a = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...one.join },
+      { earlyRetryMs: 50 },
+    );
+    const b = joinNoteLive(
+      client,
+      { noteId: OTHER, selfUserId: "me", ...two.join },
+      { earlyRetryMs: 50 },
+    );
+    await rs.advanceTimersByTimeAsync(0);
+    expect(one.got.viewers).toEqual([["me"]]);
+    expect(one.got.pulls).toBe(1);
+    expect(two.got.viewers).toEqual([[]]);
+    expect(two.got.pulls).toBe(0);
+    a.close();
+    b.close();
+  });
+
+  it("the same note open twice in a tab says goodbye once, when the last closes", async () => {
+    rs.useFakeTimers();
+    const { client, rpcCalls } = fakeClient();
+    const a = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...handlers().join },
+      { sessionId: "tab" },
+    );
+    const b = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...handlers().join },
+      { sessionId: "tab" },
+    );
+    await rs.advanceTimersByTimeAsync(0);
+    expect(beats(rpcCalls)[0]?.args.p_note_ids).toEqual([NOTE]);
+    a.close();
+    await rs.advanceTimersByTimeAsync(0);
+    expect(rpcCalls.filter((c) => c.args.p_leaving)).toEqual([]);
+    b.close();
+    await rs.advanceTimersByTimeAsync(0);
+    expect(rpcCalls.filter((c) => c.args.p_leaving)).toHaveLength(1);
+  });
+
+  it("a server without the batch: one notes_live_here per note, as before", async () => {
+    rs.useFakeTimers();
+    const rpcCalls: Array<{ fn: string; args: any }> = [];
+    const client = {
+      rpc: async (fn: string, args: any) => {
+        rpcCalls.push({ fn, args });
+        if (fn === "notes_live_here_many")
+          return {
+            data: null,
+            error: { message: "Could not find the function", code: "PGRST202" },
+          };
+        return { data: args.p_leaving ? [] : ["me"], error: null };
+      },
+      channel: () => new FakeChannel(),
+      removeChannel: async () => "ok",
+    } as any;
+    const one = handlers();
+    const a = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...one.join },
+      { sessionId: "tab" },
+    );
+    const b = joinNoteLive(
+      client,
+      { noteId: OTHER, selfUserId: "me", ...handlers().join },
+      { sessionId: "tab" },
+    );
+    await rs.advanceTimersByTimeAsync(0);
+    expect(one.got.viewers).toEqual([["me"]]);
+    expect(rpcCalls.filter((c) => c.fn === "notes_live_here").map((c) => c.args)).toEqual([
+      { p_note_id: NOTE, p_session_id: "tab", p_leaving: false },
+      { p_note_id: OTHER, p_session_id: "tab", p_leaving: false },
+    ]);
+    await rs.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    expect(rpcCalls.filter((c) => c.fn === "notes_live_here_many")).toHaveLength(1);
+    a.close();
+    await rs.advanceTimersByTimeAsync(0);
+    expect(rpcCalls.at(-1)).toEqual({
+      fn: "notes_live_here",
+      args: { p_note_id: NOTE, p_session_id: "tab", p_leaving: true },
+    });
+    b.close();
+  });
+
+  it("a rejoin starts over: a note refused so far is re-asked quickly again", async () => {
+    rs.useFakeTimers();
+    const { client, rpcCalls, opened } = fakeClient([null]);
+    const live = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...handlers().join },
+      { earlyRetryMs: 50, heartbeatMs: HEARTBEAT_MS },
+    );
+    await rs.advanceTimersByTimeAsync(1000);
+    // The quick tries are used up: the slow beat from here.
+    const before = beats(rpcCalls).length;
+    await rs.advanceTimersByTimeAsync(1000);
+    expect(beats(rpcCalls)).toHaveLength(before);
+
+    opened[0]!.channel.status?.("SUBSCRIBED");
+    await rs.advanceTimersByTimeAsync(1000);
+    expect(beats(rpcCalls)).toHaveLength(before * 2);
+    live.close();
+  });
+
+  it("a call left hanging is given up, so the next beats still go out", async () => {
+    rs.useFakeTimers();
+    const { client, rpcCalls } = fakeClient(["me"]);
+    const answer = client.rpc;
+    let hang = true;
+    client.rpc = (fn: string, args: any) => {
+      if (!hang) return answer(fn, args);
+      hang = false;
+      return new Promise(() => {});
+    };
+    const { got, join } = handlers();
+    const live = joinNoteLive(client, { noteId: NOTE, selfUserId: "me", ...join });
+    await rs.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    expect(beats(rpcCalls).length).toBeGreaterThan(0);
+    expect(got.viewers.at(-1)).toEqual(["me"]);
+    expect(got.pulls).toBe(1);
+    live.close();
+  });
+
+  it("a note closed and reopened during a beat catches up on its own beat's answer", async () => {
+    rs.useFakeTimers();
+    const { client } = fakeClient(["me"]);
+    const answer = client.rpc;
+    const waiting: Array<() => void> = [];
+    client.rpc = (fn: string, args: any) =>
+      new Promise((resolve) => waiting.push(() => resolve(answer(fn, args))));
+    const keep = joinNoteLive(client, { noteId: OTHER, selfUserId: "me", ...handlers().join });
+    const first = joinNoteLive(client, { noteId: NOTE, selfUserId: "me", ...handlers().join });
+    await rs.advanceTimersByTimeAsync(0);
+    first.close();
+    const { got, join } = handlers();
+    const again = joinNoteLive(client, { noteId: NOTE, selfUserId: "me", ...join });
+    // The beat from before the close, then the goodbye: neither lets it in.
+    waiting.shift()!();
+    await rs.advanceTimersByTimeAsync(0);
+    waiting.shift()!();
+    await rs.advanceTimersByTimeAsync(0);
+    expect(got.pulls).toBe(0);
+    waiting.shift()!();
+    await rs.advanceTimersByTimeAsync(0);
+    expect(got.pulls).toBe(1);
+    again.close();
+    keep.close();
   });
 });
