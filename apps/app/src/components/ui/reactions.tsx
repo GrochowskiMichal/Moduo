@@ -1,6 +1,7 @@
 import { SmilePlus } from "lucide-react";
 import * as React from "react";
 
+import { loadEmojiNames, useEmojiName } from "@/lib/emoji-names";
 import { cn } from "@/lib/utils";
 
 import { chipClasses } from "./chip";
@@ -14,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
  *
  * - `Reactions` — the chips under a message or comment: the emoji, its count,
  *   yours on the neutral active fill (R5); on hover a card with the emoji
- *   large and who reacted. A click adds or takes back yours.
+ *   large, its name and who reacted. A click adds or takes back yours.
  * - `QuickReactionRow` — your quick row (up to six), then "Customize…" and,
  *   when the full picker is wired (CV-7b), "Any emoji".
  * - `ReactionButton` — the ☺ button that opens your quick row in a popover.
@@ -45,21 +46,31 @@ const emojiGlyph = "text-base leading-none";
 const previewGlyph = "text-4xl leading-none";
 
 /**
- * A chip's hover card (after Slack's): the emoji large, who reacted, and the
- * emoji's name when it has one beyond itself (a custom `:name:`, "Thumbs up").
+ * A chip's hover card (after Slack's): the emoji large, who reacted, and its
+ * name: the caller's ("Thumbs up", a custom `:name:`), else the standard one
+ * ("Tooth"), loaded with the card. No name is shown rather than the emoji again.
  */
 function ReactionCard({ r, glyph }: { r: ReactionItem; glyph?: GlyphOf }) {
-  const named = r.label !== r.key || !!glyph?.(r.key);
+  const lookUp = unnamed(r, glyph);
+  const standard = useEmojiName(r.key, lookUp);
+  const name = lookUp ? standard : r.label;
   return (
     <TooltipContent className="flex max-w-56 flex-col items-center gap-1.5 px-3 py-2 text-center">
       <Glyph k={r.key} glyph={glyph} at="preview" />
       <span className="flex flex-col gap-0.5">
         <span className="font-medium text-foreground">{r.who}</span>
-        {named ? <span className="text-muted-foreground">{r.label}</span> : null}
+        {name ? <span className="text-muted-foreground">{name}</span> : null}
       </span>
     </TooltipContent>
   );
 }
+
+/** The caller gave no name beyond the emoji itself, and it isn't a custom one. */
+const unnamed = (r: ReactionItem, glyph?: GlyphOf) => r.label === r.key && !glyph?.(r.key);
+
+const prefetchNames = () => {
+  loadEmojiNames().catch(() => {});
+};
 
 /** A reaction chip on top of the xs chip: 12 px count, a little less room on
  * the emoji's side (its glyph carries its own side bearing). */
@@ -106,6 +117,10 @@ function Reactions({
               aria-pressed={r.mine}
               aria-label={`${r.label}: ${r.who}`}
               aria-disabled={disabled || undefined}
+              // An unnamed emoji: start loading the names on approach, so its
+              // card has one when it opens.
+              onPointerEnter={unnamed(r, glyph) ? prefetchNames : undefined}
+              onFocus={unnamed(r, glyph) ? prefetchNames : undefined}
               onClick={() => {
                 if (!disabled) onToggle?.(r.key, !r.mine);
               }}
