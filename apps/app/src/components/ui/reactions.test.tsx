@@ -1,5 +1,5 @@
 // A reaction chip's hover card (after Slack's): the emoji large, who reacted,
-// and the emoji's name only when it has one beyond itself.
+// and its name (the caller's, else the standard one).
 import { afterEach, beforeAll, describe, expect, it } from "@rstest/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
@@ -40,11 +40,18 @@ describe("reaction hover card", () => {
     expect(screen.getAllByText("Thumbs up").length).toBeGreaterThan(0);
   });
 
-  it("leaves out a name that is only the emoji again", async () => {
+  it("names any other emoji by its standard name, never as the emoji again", async () => {
     hover([TOOTH]);
-    expect((await screen.findAllByText("Priya")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Tooth")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Priya").length).toBeGreaterThan(0);
     // The chip and the card each draw the emoji once; no third, as a name.
     expect(screen.getAllByText("🦷")).toHaveLength(2);
+  });
+
+  it("keeps the caller's own name over the standard one", async () => {
+    hover([{ ...TOOTH, label: "Molar" }]);
+    expect((await screen.findAllByText("Molar")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Tooth")).toBeNull();
   });
 
   it("names a custom emoji drawn as an image", async () => {
