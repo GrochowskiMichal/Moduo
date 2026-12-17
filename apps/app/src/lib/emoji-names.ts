@@ -7,7 +7,7 @@ import * as React from "react";
 type RawEmoji = { emoji: string; label: string; skins?: Array<{ emoji: string; label: string }> };
 
 /** The emoji without its variation selectors: a stored "❤" and "❤️" are one. */
-const bare = (emoji: string) => emoji.replace(/️/g, "");
+const bare = (emoji: string) => emoji.replace(/\uFE0F/g, "");
 
 const firstUpper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

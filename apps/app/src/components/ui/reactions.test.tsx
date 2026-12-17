@@ -48,6 +48,12 @@ describe("reaction hover card", () => {
     expect(screen.getAllByText("🦷")).toHaveLength(2);
   });
 
+  it("keeps the caller's own name over the standard one", async () => {
+    hover([{ ...TOOTH, label: "Molar" }]);
+    expect((await screen.findAllByText("Molar")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Tooth")).toBeNull();
+  });
+
   it("names a custom emoji drawn as an image", async () => {
     hover([{ key: ":parrot:", count: 1, mine: false, label: ":parrot:", who: "Mike" }], (key) =>
       key === ":parrot:" ? <img alt="" /> : null,

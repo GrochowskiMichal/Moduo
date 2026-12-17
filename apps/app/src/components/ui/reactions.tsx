@@ -65,8 +65,10 @@ function ReactionCard({ r, glyph }: { r: ReactionItem; glyph?: GlyphOf }) {
   );
 }
 
-/** The caller gave no name beyond the emoji itself, and it isn't a custom one. */
-const unnamed = (r: ReactionItem, glyph?: GlyphOf) => r.label === r.key && !glyph?.(r.key);
+/** The caller gave no name beyond the emoji itself, and it isn't a custom
+ * `:name:` (drawn or not, the standard names can't name it). */
+const unnamed = (r: ReactionItem, glyph?: GlyphOf) =>
+  r.label === r.key && !r.key.startsWith(":") && !glyph?.(r.key);
 
 const prefetchNames = () => {
   loadEmojiNames().catch(() => {});
